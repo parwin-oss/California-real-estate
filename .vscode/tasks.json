@@ -1,0 +1,38 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Validate workspace cargo check",
+			"type": "shell",
+			"command": "cargo",
+			"args": [
+				"check",
+				"--workspace"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Check admin JavaScript syntax",
+			"type": "shell",
+			"command": "node",
+			"args": [
+				"--check",
+				"frontend/public/admin.js"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run workspace Rust tests",
+			"type": "shell",
+			"command": "cargo",
+			"args": [
+				"test",
+				"--workspace"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		}
+	]
+}

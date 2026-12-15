@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+!.env.example
+target
+uploads
+backups
+node_modules
+qa/screenshots

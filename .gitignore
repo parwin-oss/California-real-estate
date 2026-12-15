@@ -1,0 +1,17 @@
+/target
+.env
+.env.*
+!.env.example
+!.env.production.example
+!deploy/.env.production.example
+/uploads/*
+!/uploads/.gitkeep
+.DS_Store
+
+.env
+.env.*
+!.env.example
+!.env.production.example
+/target
+/uploads/*
+!/uploads/.gitkeep
