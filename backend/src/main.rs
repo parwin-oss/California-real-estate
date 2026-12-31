@@ -23,6 +23,7 @@ use backend::{
     auth::bootstrap::bootstrap_admin,
     config::Config,
     db, email,
+    rapidapi::RapidApiListings,
     repos::{PgLeadRepo, PgListingRepo},
     state::AppState,
     testimonial_repo::PgTestimonialRepo,
@@ -150,8 +151,22 @@ async fn security_headers(request: Request<Body>, next: Next) -> axum::response:
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
-    dotenvy::dotenv().ok();
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("Application startup or server execution failed: {error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
+    match fs::metadata(".env") {
+        Ok(_) => {
+            dotenvy::dotenv()?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(Box::new(error)),
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
@@ -188,7 +203,14 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         );
     }
 
-    let listing_repo: Arc<dyn ListingRepo> = Arc::new(PgListingRepo::new(pool.clone()));
+    let rapidapi = RapidApiListings::from_env()?;
+    if rapidapi.is_none() {
+        tracing::warn!(
+            "RapidAPI listing integration is not configured; serving database listings only"
+        );
+    }
+    let listing_repo: Arc<dyn ListingRepo> =
+        Arc::new(PgListingRepo::new(pool.clone()).with_rapidapi(rapidapi));
 
     let lead_repo: Arc<dyn LeadRepo> = Arc::new(PgLeadRepo::new(pool.clone()));
 

@@ -29,7 +29,7 @@ const SELLER_STEPS: [(&str, &str); 4] = [
     ),
     (
         "Prepare a marketing plan",
-        "Select an approach suited to the property; the seller guide describes options such as staging, open houses, virtual tours, mailers, email, and social media.",
+        "Select an approach suited to the property; the seller guide describes options such as staging, virtual tours, mailers, email, and social media.",
     ),
     (
         "Review offers",

@@ -46,7 +46,10 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
-      AGENT_CONTACT_EMAIL: ${AGENT_CONTACT_EMAIL:-Homes.ahmadi@gmail.com}
+      SMTP_TO: ${SMTP_TO:-}
+      AGENT_NOTIFY_EMAIL: ${AGENT_NOTIFY_EMAIL:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      AGENT_CONTACT_EMAIL: ${AGENT_CONTACT_EMAIL:-}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - uploads:${UPLOAD_DIR:-/app/uploads}

@@ -5,6 +5,7 @@ pub mod config;
 pub mod db;
 pub mod email;
 pub mod errors;
+pub mod rapidapi;
 pub mod repos;
 pub mod state;
 pub mod testimonial_repo;

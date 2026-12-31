@@ -16,6 +16,7 @@ pub struct ListingQuery {
     pub min_price: Option<i64>,
     pub max_price: Option<i64>,
     pub beds: Option<i32>,
+    pub min_bath: Option<f32>,
     pub sort: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
@@ -31,6 +32,7 @@ impl From<ListingQuery> for ListingFilter {
             min_price: query.min_price,
             max_price: query.max_price,
             beds: query.beds,
+            min_bath: query.min_bath,
             sort: query.sort,
             page: query.page.unwrap_or(1),
             per_page: query.per_page.unwrap_or(12),
@@ -42,7 +44,8 @@ pub async fn search_listings(
     State(state): State<AppState>,
     Query(query): Query<ListingQuery>,
 ) -> Result<Json<impl serde::Serialize>, ApiError> {
-    let filter: ListingFilter = query.into();
+    let mut filter: ListingFilter = query.into();
+    filter.normalize();
     filter.validate()?;
     let result = state.listing_repo.search(&filter).await?;
 

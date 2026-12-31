@@ -9,7 +9,6 @@ pub fn SearchBox(#[prop(optional)] home: bool) -> impl IntoView {
     let cities = Resource::new(|| (), |_| property_cities());
     let query = use_query_map();
     let search_query = move || query.read().get("q").unwrap_or_default();
-    let selected_city = move || query.read().get("city").unwrap_or_default();
     let selected_category = move || {
         let value = query.read().get("category").unwrap_or_default();
         Category::parse(&value)
@@ -19,6 +18,7 @@ pub fn SearchBox(#[prop(optional)] home: bool) -> impl IntoView {
     let min_price = move || query.read().get("min_price").unwrap_or_default();
     let max_price = move || query.read().get("max_price").unwrap_or_default();
     let beds = move || query.read().get("beds").unwrap_or_default();
+    let min_bath = move || query.read().get("min_bath").unwrap_or_default();
 
     view! {
         <div class=if home { "search-experience search-experience-home" } else { "search-experience" }>
@@ -26,7 +26,6 @@ pub fn SearchBox(#[prop(optional)] home: bool) -> impl IntoView {
                 <nav class="search-mode-tabs" role="tablist" aria-label="Search options">
                     <button id="search-tab-property" type="button" role="tab" aria-selected="true" aria-controls="search-fields" data-search-mode="property">"Property Search"</button>
                     <button id="search-tab-alerts" type="button" role="tab" aria-selected="false" aria-controls="search-alerts" tabindex="-1" data-search-mode="alerts">"Alerts"</button>
-                    <button id="search-tab-open-houses" type="button" role="tab" aria-selected="false" aria-controls="search-open-houses" tabindex="-1" data-search-mode="open-houses">"Open Houses"</button>
                 </nav>
             })}
             <form id="search-fields" class="property-search" role="tabpanel" aria-labelledby="search-tab-property" data-search-panel="property" action="/properties" method="get">
@@ -43,20 +42,49 @@ pub fn SearchBox(#[prop(optional)] home: bool) -> impl IntoView {
             </div>
             <div class="search-field">
                 <label for="property-location">"City"</label>
-                <select id="property-location" name="city" prop:value=selected_city>
-                    <option value="">"All cities"</option>
-                    <Suspense fallback=|| ()>
-                        {move || match cities.get() {
-                            Some(Ok(items)) => items.into_iter().map(|item| view! {
-                                <option value=item.city.clone()>{item.city.clone()}</option>
-                            }).collect_view().into_any(),
-                            Some(Err(_)) => view! {
+                <Suspense fallback=move || view! {
+                    <select
+                        id="property-location"
+                        name="city"
+                        prop:value=move || query.read().get("city").unwrap_or_default()
+                    >
+                        <option value="">"All cities"</option>
+                    </select>
+                }>
+                    {move || match cities.get() {
+                        Some(Ok(items)) => view! {
+                            <select
+                                id="property-location"
+                                name="city"
+                                prop:value=move || query.read().get("city").unwrap_or_default()
+                            >
+                                <option value="">"All cities"</option>
+                                {items.into_iter().map(|item| view! {
+                                    <option value=item.city.clone()>{item.city.clone()}</option>
+                                }).collect_view()}
+                            </select>
+                        }.into_any(),
+                        Some(Err(_)) => view! {
+                            <select
+                                id="property-location"
+                                name="city"
+                                prop:value=move || query.read().get("city").unwrap_or_default()
+                            >
+                                <option value="">"All cities"</option>
                                 <option value="" disabled>"City filters unavailable"</option>
-                            }.into_any(),
-                            None => ().into_any(),
-                        }}
-                    </Suspense>
-                </select>
+                            </select>
+                        }.into_any(),
+                        None => view! {
+                            <select
+                                id="property-location"
+                                name="city"
+                                prop:value=move || query.read().get("city").unwrap_or_default()
+                            >
+                                <option value="">"All cities"</option>
+                            </select>
+                        }.into_any(),
+                    }}
+                </Suspense>
             </div>
 
             {if home {
@@ -95,6 +123,16 @@ pub fn SearchBox(#[prop(optional)] home: bool) -> impl IntoView {
                                     <option value="5">"5+"</option>
                                 </select>
                             </div>
+                            <div class="search-field">
+                                <label for="property-baths">"Bathrooms"</label>
+                                <select id="property-baths" name="min_bath" prop:value=min_bath>
+                                    <option value="">"Any"</option>
+                                    <option value="1">"1+"</option>
+                                    <option value="2">"2+"</option>
+                                    <option value="3">"3+"</option>
+                                    <option value="4">"4+"</option>
+                                </select>
+                            </div>
                         </div>
                     </details>
                 }.into_any()
@@ -129,6 +167,16 @@ pub fn SearchBox(#[prop(optional)] home: bool) -> impl IntoView {
                             <option value="5">"5+"</option>
                         </select>
                     </div>
+                    <div class="search-field">
+                        <label for="property-baths">"Bathrooms"</label>
+                        <select id="property-baths" name="min_bath" prop:value=min_bath>
+                            <option value="">"Any"</option>
+                            <option value="1">"1+"</option>
+                            <option value="2">"2+"</option>
+                            <option value="3">"3+"</option>
+                            <option value="4">"4+"</option>
+                        </select>
+                    </div>
                     <button class="search-button" type="submit">"Search Properties"</button>
                 }.into_any()
             }}
@@ -139,11 +187,6 @@ pub fn SearchBox(#[prop(optional)] home: bool) -> impl IntoView {
                         <h3>"Search Alerts"</h3>
                         <p>"Request a personal search update. No automatic alert subscription is created on this site."</p>
                         <a href="/contact">"Ask about a tailored search"</a>
-                    </section>
-                    <section id="search-open-houses" class="search-mode-note" role="tabpanel" aria-labelledby="search-tab-open-houses" data-search-panel="open-houses" hidden>
-                        <h3>"Open Houses"</h3>
-                        <p>"Open house schedules vary by property. Contact Najaf for current availability."</p>
-                        <a href="/contact">"Ask about open houses"</a>
                     </section>
                 </div>
             })}

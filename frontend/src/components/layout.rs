@@ -9,6 +9,7 @@ pub fn Layout(children: Children) -> impl IntoView {
     let location = use_location();
     let home_active = move || location.pathname.get() == "/";
     let properties_active = move || location.pathname.get().starts_with("/properties");
+    let website_domain = brand::WEBSITE_DOMAIN.filter(|value| !value.trim().is_empty());
     let (mobile_menu_open, set_mobile_menu_open) = signal(false);
 
     view! {
@@ -106,9 +107,7 @@ pub fn Layout(children: Children) -> impl IntoView {
                             <p class="footer-office-label">"Roseville Office"</p>
                             <address class="footer-office-address">{value}</address>
                         })}
-                    {brand::WEBSITE_DOMAIN
-                        .filter(|value| !value.trim().is_empty())
-                        .map(|value| view! { <p>{value}</p> })}
+                    <p hidden=website_domain.is_none()>{website_domain.unwrap_or_default()}</p>
                     <div class="footer-document-links">
                         <a href="/guides/buyer-guide.pdf" target="_blank" rel="noopener noreferrer">"Buyer Guide (PDF)"</a>
                         <a href="/guides/seller-guide.pdf" target="_blank" rel="noopener noreferrer">"Seller Guide (PDF)"</a>
@@ -125,23 +124,18 @@ pub fn Layout(children: Children) -> impl IntoView {
                 <div class="footer-contact">
                 <a href=format!("tel:{}", brand::PHONE_LINK)>{brand::PHONE_DISPLAY}</a>
                 <a href=format!("mailto:{}", brand::EMAIL)>{brand::EMAIL}</a>
-                    <div class="footer-housing">
-                        {if brand::HAS_EQUAL_HOUSING_LOGO {
-                            view! {
-                                <img
-                                    class="optional-brand-asset"
-                                    src="/brand/equal-housing.png"
-                                    alt="Equal Housing Opportunity"
-                                    width="60"
-                                    height="60"
-                                    loading="lazy"
-                                />
-                            }.into_any()
-                        } else {
-                            ().into_any()
-                        }}
-                        <span>"Equal Housing Opportunity"</span>
-                    </div>
+                <div class="footer-housing">
+                    <img
+                        class="optional-brand-asset"
+                        src=brand::HAS_EQUAL_HOUSING_LOGO.then_some("/brand/equal-housing.png")
+                        hidden=!brand::HAS_EQUAL_HOUSING_LOGO
+                        alt="Equal Housing Opportunity"
+                        width="60"
+                        height="60"
+                        loading="lazy"
+                    />
+                    <span>"Equal Housing Opportunity"</span>
+                </div>
                 </div>
             </div>
 

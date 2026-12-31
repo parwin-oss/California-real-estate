@@ -15,3 +15,4 @@
 /target
 /uploads/*
 !/uploads/.gitkeep
+cloudflared.deb

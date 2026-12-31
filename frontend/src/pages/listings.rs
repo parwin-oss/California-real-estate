@@ -36,6 +36,7 @@ pub fn ListingsPage() -> impl IntoView {
             min_price: query.get("min_price").and_then(|value| value.parse().ok()),
             max_price: query.get("max_price").and_then(|value| value.parse().ok()),
             beds: query.get("beds").and_then(|value| value.parse().ok()),
+            min_bath: query.get("min_bath").and_then(|value| value.parse().ok()),
             page: query
                 .get("page")
                 .and_then(|value| value.parse().ok())
@@ -73,6 +74,9 @@ pub fn ListingsPage() -> impl IntoView {
         }
         if let Some(beds) = filter.beds {
             pairs.push(format!("beds={beds}"));
+        }
+        if let Some(min_bath) = filter.min_bath {
+            pairs.push(format!("min_bath={min_bath}"));
         }
         let query = pairs.join("&");
         if query.is_empty() {
@@ -204,11 +208,13 @@ pub fn ListingsPage() -> impl IntoView {
                                     <div id="property-list-view" class="listing-grid property-listing-scroll" data-property-list>
                                         {page.items.into_iter().enumerate().map(|(index, listing)| {
                                             let featured = total >= 3 && index == 0;
-                                            let href = format!(
-                                                "/listing/{}?return_to={}",
-                                                listing.slug,
-                                                encode_query_component(&return_to)
-                                            );
+                                            let href = listing.source_url.clone().unwrap_or_else(|| {
+                                                format!(
+                                                    "/listing/{}?return_to={}",
+                                                    listing.slug,
+                                                    encode_query_component(&return_to)
+                                                )
+                                            });
                                             let display_price = if listing.price > 0 { format_price(listing.price) } else { "Contact for price".to_owned() };
                                             view! {
                                                 <ListingCard
@@ -226,6 +232,8 @@ pub fn ListingsPage() -> impl IntoView {
                                                     area_sqft=Some(i64::from(listing.sqft))
                                                     price_value=listing.price
                                                     bath_count=listing.bathrooms
+                                                    latitude=listing.latitude.unwrap_or_default()
+                                                    longitude=listing.longitude.unwrap_or_default()
                                                     listing_status=listing.status.as_str().to_owned()
                                                     featured=featured
                                                 />

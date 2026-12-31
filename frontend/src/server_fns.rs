@@ -222,6 +222,16 @@ pub async fn send_contact(
     property_address: String,
     send_guides: Option<String>,
 ) -> Result<(), ServerFnError> {
+    let name = name.trim().to_owned();
+    let mut email = email.trim().to_owned();
+    let mut phone = phone.trim().to_owned();
+    let mut message = message.trim().to_owned();
+    let intent = intent.trim().to_owned();
+    let website = website.trim().to_owned();
+    let property_address = property_address.trim();
+    let send_guides = send_guides.map(|value| value.trim().to_owned());
+    let consent = consent.trim().to_owned();
+
     let connect_info = leptos_axum::extract::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .await
         .map_err(|_| ServerFnError::new("Could not verify the request source"))?;
@@ -291,19 +301,18 @@ pub async fn send_contact(
             return Err(ServerFnError::new("Enter a valid preferred tour time."));
         }
     }
-    let mut email = email.trim().to_owned();
-    let mut phone = phone;
     if !email.is_empty() && !email.contains('@') && phone.trim().is_empty() {
         phone = email;
         email = String::new();
     }
 
-    let mut message = message;
-    if !property_address.trim().is_empty() {
-        message.push_str(&format!(
-            "\n\nProperty address: {}",
-            property_address.trim()
+    if property_address.chars().any(char::is_control) {
+        return Err(ServerFnError::new(
+            "Property address must not contain control characters.",
         ));
+    }
+    if !property_address.is_empty() {
+        message.push_str(&format!("\n\nProperty address: {property_address}"));
     }
     if send_guides.as_deref() == Some("true") {
         message.push_str("\n\nFree buyer and seller guides requested.");

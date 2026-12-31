@@ -9,6 +9,7 @@ use shared::{
     Category,
 };
 use sqlx::{FromRow, PgPool, Postgres, QueryBuilder, Row};
+use std::sync::Arc;
 use tracing::error;
 
 pub(crate) const LISTING_COLUMNS: &str = r#"
@@ -31,6 +32,9 @@ year_built,
 features,
 status,
 cover_image_url,
+latitude,
+longitude,
+source_url,
 is_featured,
 is_demo,
 to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
@@ -57,6 +61,9 @@ pub(crate) struct ListingRow {
     pub features: String,
     pub status: String,
     pub cover_image_url: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub source_url: Option<String>,
     pub is_featured: bool,
     pub is_demo: bool,
     pub created_at: String,
@@ -105,6 +112,9 @@ impl TryFrom<ListingRow> for Listing {
             features: row.features,
             status,
             cover_image_url: row.cover_image_url,
+            latitude: row.latitude,
+            longitude: row.longitude,
+            source_url: row.source_url,
             is_featured: row.is_featured,
             is_demo: row.is_demo,
             created_at: row.created_at,
@@ -215,22 +225,69 @@ OR postal_code ILIKE ",
         query.push(" AND bedrooms >= ");
         query.push_bind(beds);
     }
+
+    if let Some(min_bath) = filter.min_bath {
+        query.push(" AND bathrooms >= ");
+        query.push_bind(min_bath);
+    }
 }
 
 #[derive(Clone)]
 pub struct PgListingRepo {
     pool: PgPool,
+    rapidapi: Option<Arc<crate::rapidapi::RapidApiListings>>,
 }
 
 impl PgListingRepo {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            rapidapi: None,
+        }
+    }
+
+    pub fn with_rapidapi(mut self, rapidapi: Option<crate::rapidapi::RapidApiListings>) -> Self {
+        self.rapidapi = rapidapi.map(Arc::new);
+        self
     }
 }
 
 #[async_trait]
 impl ListingRepo for PgListingRepo {
     async fn search(&self, filter: &ListingFilter) -> DomainResult<Page<Listing>> {
+        let live_listings = if let Some(rapidapi) = &self.rapidapi {
+            if filter
+                .status
+                .as_deref()
+                .is_none_or(|status| status == "active" || status == "all")
+            {
+                match rapidapi.search(filter).await {
+                    Ok(listings) => listings,
+                    Err(error) => {
+                        tracing::warn!("RapidAPI listing search failed; serving database listings only: {error}");
+                        Vec::new()
+                    }
+                }
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+        let live_total = live_listings.len() as i64;
+        let page_offset = filter.offset().max(0) as usize;
+        let live_start = page_offset.min(live_listings.len());
+        let live_end = page_offset
+            .saturating_add(filter.per_page as usize)
+            .min(live_listings.len());
+        let mut items = live_listings
+            .into_iter()
+            .skip(live_start)
+            .take(live_end.saturating_sub(live_start))
+            .collect::<Vec<_>>();
+        let database_offset = page_offset.saturating_sub(live_total as usize) as i64;
+        let database_limit = filter.per_page.saturating_sub(items.len() as i64);
+
         let public_visibility = r#"
  AND (
      listings.is_demo = FALSE
@@ -265,9 +322,9 @@ impl ListingRepo for PgListingRepo {
             Some("price_desc") => query.push(" ORDER BY price DESC, id DESC LIMIT "),
             _ => query.push(" ORDER BY is_featured DESC, created_at DESC, id DESC LIMIT "),
         };
-        query.push_bind(filter.per_page);
+        query.push_bind(database_limit);
         query.push(" OFFSET ");
-        query.push_bind(filter.offset());
+        query.push_bind(database_offset);
 
         let rows: Vec<ListingRow> = query
             .build_query_as()
@@ -275,12 +332,18 @@ impl ListingRepo for PgListingRepo {
             .await
             .map_err(storage_error)?;
 
-        let items = rows
-            .into_iter()
-            .map(Listing::try_from)
-            .collect::<DomainResult<Vec<_>>>()?;
+        items.extend(
+            rows.into_iter()
+                .map(Listing::try_from)
+                .collect::<DomainResult<Vec<_>>>()?,
+        );
 
-        Ok(Page::new(items, total, filter.page, filter.per_page))
+        Ok(Page::new(
+            items,
+            total + live_total,
+            filter.page,
+            filter.per_page,
+        ))
     }
 
     async fn find_by_id(&self, id: i64) -> DomainResult<Option<Listing>> {

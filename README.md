@@ -30,12 +30,12 @@ The VPS deployment uses PostgreSQL, Nginx, Certbot, and a hardened systemd servi
 Run the one-time setup script on the VPS after copying the three server-side configuration files:
 
 ```sh
-ssh root@142.93.120.46 'mkdir -p /root/california-real-estate-deploy'
+ssh root@64.23.128.16 'mkdir -p /root/california-real-estate-deploy'
 scp deploy/nginx.conf deploy/california-real-estate.service deploy/server-setup.sh \
-  root@142.93.120.46:/root/california-real-estate-deploy/
-ssh root@142.93.120.46 'bash /root/california-real-estate-deploy/server-setup.sh'
-scp deploy/.env.production root@142.93.120.46:/opt/california-real-estate/.env
-ssh root@142.93.120.46 'chown root:root /opt/california-real-estate/.env && chmod 600 /opt/california-real-estate/.env'
+  root@64.23.128.16:/root/california-real-estate-deploy/
+ssh root@64.23.128.16 'bash /root/california-real-estate-deploy/server-setup.sh'
+scp deploy/.env.production root@64.23.128.16:/opt/california-real-estate/.env
+ssh root@64.23.128.16 'chown root:root /opt/california-real-estate/.env && chmod 600 /opt/california-real-estate/.env'
 ```
 
 The setup script installs PostgreSQL, Nginx, Certbot, UFW rules for SSH/HTTP/HTTPS, creates the application account and persistent uploads directory, creates the requested database/user, and obtains HTTPS certificates for the apex and `www` hosts. The generated systemd service reads `/opt/california-real-estate/.env`; uploads are stored at `/opt/california-real-estate/uploads`.
@@ -46,7 +46,7 @@ After confirming local Rust, the `wasm32-unknown-unknown` target, `cargo-leptos`
 ./deploy/deploy.sh
 ```
 
-The script builds the release, syncs only the backend binary, build hash, and generated site (preserving the VPS `.env` and `uploads/`), then restarts and verifies the systemd service. Back up PostgreSQL and `/opt/california-real-estate/uploads` together.
+The script builds the release, syncs the backend binary, root `Cargo.toml` (required at runtime for Leptos options), build hash, and generated site (preserving the VPS `.env` and `uploads/`), then restarts and verifies the systemd service. Back up PostgreSQL and `/opt/california-real-estate/uploads` together.
 
 ## Admin access
 
@@ -65,7 +65,7 @@ The admin dashboard at `/admin` (login alias `/admin/login`) supports session lo
 
 ## Brand assets, property photos, and fonts
 
-The homepage is one continuous page in the shared application shell: the live listing search, category links, database-backed featured and latest listings, service links, areas, agent profile link, mortgage calculator preview, and contact form. The advisor portrait is shown on the About page, not as the Home hero. The city/property-type/minimum-price/maximum-price/bedroom search submits to the existing property search. Featured and latest properties and area links come from active, non-demo database listings; empty and unavailable states do not invent results.
+The homepage is one continuous page in the shared application shell: the live listing search, category links, featured and latest listings, service links, areas, agent profile link, mortgage calculator preview, and contact form. The advisor portrait is shown on the About page, not as the Home hero. The city/property-type/minimum-price/maximum-price/bedroom/bathroom search submits to the existing property search. Active, non-demo database listings are combined with for-sale listings from RapidAPI when configured. External results are cached in memory for 30 minutes per location and include source links and coordinates; if the provider is unavailable, the server logs the failure and continues to serve database listings.
 
 The project does not currently contain a standalone Najaf Ahmadi Homes logo. Its public brand directory has `agent-portrait.jpg` and `exp-logo.jpg`; the eXp mark is not the primary brand logo. The site uses a readable Najaf Ahmadi Homes text wordmark in the shared header, hero, and footer instead. Supply the authorized primary logo at `frontend/public/brand/ahmadi-logo.png` before replacing that fallback; do not use the brokerage mark as the primary logo. The supplied portrait appears on About with a controlled 3:4 crop.
 
@@ -90,10 +90,11 @@ Copy `.env.example` to `.env`. Important values:
 | `LEPTOS_HASH_FILES` | Keep `true` in production so SSR links hashed JS/WASM/CSS assets; Docker Compose enables this and the runtime image includes the build hash manifest. |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Initial admin login. |
 | `SEED_DEMO` | Opt-in demo listings; leave `false` in production. |
+| `RAPIDAPI_KEY`, `RAPIDAPI_HOST`, `RAPIDAPI_SEARCH_URL` | Optional Unofficial-Zillow-API credentials and POST search endpoint; configure all three together. Results are cached for 30 minutes. |
 | `DB_MAX_CONNECTIONS`, `DB_ACQUIRE_TIMEOUT_SECONDS` | PostgreSQL pool maximum (1–100) and acquire timeout (1–120 seconds). The application retries initial connection failures with bounded exponential backoff. |
 | `TRUST_PROXY_HEADERS` | Trust `X-Real-IP` only when the app is reachable exclusively through the configured reverse proxy. Docker Compose keeps the app un-published and enables this for Caddy; direct deployments default to false. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | SMTP transport for inquiry notifications. Configure all five together; use a provider-issued credential and verified sender. |
-| `AGENT_CONTACT_EMAIL` | Inquiry recipient; defaults to `Homes.ahmadi@gmail.com`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SMTP transport for inquiry notifications. Configure all five together; use a provider-issued credential and verified sender. `SMTP_USERNAME` and `SMTP_PASSWORD` remain supported aliases. |
+| `SMTP_TO` | Required email notification recipient whenever SMTP is configured. `AGENT_NOTIFY_EMAIL`, `CONTACT_EMAIL`, and `AGENT_CONTACT_EMAIL` remain supported as fallback variable names. There is no hard-coded recipient fallback. |
 | `RUST_LOG` | Structured tracing filter, e.g. `info` or `backend=debug`. |
 | `APP_HOST`, `APP_PORT` | Bind address and port; legacy `HOST` and `PORT` remain supported. |
 | `UPLOAD_DIR` | Persistent upload root. Defaults to `./uploads` for local runs and `/app/uploads` in Compose. Keep the Compose mount target aligned with this path. |
@@ -102,7 +103,7 @@ The session cookie uses a cryptographically random opaque token stored as a hash
 
 Never commit `.env`. `.env.example` contains placeholders only.
 
-Inquiry submissions and their email-outbox records are written atomically to PostgreSQL. With SMTP configured, a background worker sends the notification and retries temporary failures with backoff; the visitor is told the inquiry was received, not that an email was sent. Without SMTP configuration, submissions are still saved but notification delivery is disabled and the server logs a warning. A successful SMTP response cannot guarantee inbox placement, so validate delivery using the chosen provider before launch.
+Inquiry submissions and their email-outbox records are written atomically to PostgreSQL. With SMTP configured, a background worker sends the notification and retries temporary failures with backoff, preserving and logging the exact SMTP error; the visitor is told the inquiry was received, not that an email was sent. Without SMTP configuration, submissions are still saved but notification delivery is disabled and the server logs a warning. Production deployments must configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, and `SMTP_TO`. A successful SMTP response cannot guarantee inbox placement, so validate delivery using the chosen provider before launch.
 
 Use the email provider's setup instructions to publish SPF and DKIM records for the sending domain, and configure DMARC with a monitored reporting address. Do not copy SMTP credentials into frontend or build-time variables.
 

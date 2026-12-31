@@ -88,6 +88,12 @@
   }
 
   function coordinatesForCard(card, index) {
+    const latitude = Number(card.dataset.mapLatitude);
+    const longitude = Number(card.dataset.mapLongitude);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude) && latitude && longitude) {
+      return [latitude, longitude];
+    }
+
     const city = readCity(card.dataset.mapCity || "").split(",")[0];
     const postalCode = (card.dataset.mapPostalCode || "").trim();
     const base = zipCoordinates[postalCode] || cityCoordinates[city];
@@ -210,6 +216,7 @@
       "discovery-min-price": params.get("min_price") || "",
       "discovery-max-price": params.get("max_price") || "",
       "discovery-beds": params.get("beds") || "",
+      "discovery-baths": params.get("min_bath") || "",
       "discovery-type": (params.get("category") || "").replaceAll("-", " "),
       "discovery-status": params.get("status") || "all",
     };

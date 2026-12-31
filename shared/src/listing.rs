@@ -26,6 +26,12 @@ pub struct Listing {
     pub features: String,
     pub status: ListingStatus,
     pub cover_image_url: Option<String>,
+    #[serde(default)]
+    pub latitude: Option<f64>,
+    #[serde(default)]
+    pub longitude: Option<f64>,
+    #[serde(default)]
+    pub source_url: Option<String>,
     pub is_featured: bool,
     pub is_demo: bool,
     pub created_at: String,
@@ -101,6 +107,7 @@ pub struct ListingFilter {
     pub min_price: Option<i64>,
     pub max_price: Option<i64>,
     pub beds: Option<i32>,
+    pub min_bath: Option<f32>,
     pub sort: Option<String>,
     pub page: i64,
     pub per_page: i64,
@@ -177,6 +184,15 @@ impl ListingFilter {
         if self.beds.is_some_and(|beds| beds < 0) {
             return Err(DomainError::Validation(
                 "Bedrooms cannot be negative.".into(),
+            ));
+        }
+
+        if self
+            .min_bath
+            .is_some_and(|bathrooms| !bathrooms.is_finite() || bathrooms < 0.0)
+        {
+            return Err(DomainError::Validation(
+                "Minimum bathrooms must be a non-negative number.".into(),
             ));
         }
 
@@ -283,6 +299,14 @@ mod tests {
             ..ListingFilter::default()
         };
         assert!(valid_sort.validate().is_ok());
+
+        for min_bath in [-1.0, f32::NAN, f32::INFINITY] {
+            let invalid_bath = ListingFilter {
+                min_bath: Some(min_bath),
+                ..ListingFilter::default()
+            };
+            assert!(invalid_bath.validate().is_err());
+        }
     }
 
     #[test]

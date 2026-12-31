@@ -3,7 +3,7 @@ set -euo pipefail
 
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 ENV_SOURCE="${ENV_SOURCE:-$REPO_ROOT/deploy/.env.production}"
-DEPLOY_TARGET="${DEPLOY_TARGET:-root@142.93.120.46}"
+DEPLOY_TARGET="${DEPLOY_TARGET:-root@64.23.128.16}"
 APP_ROOT="/opt/california-real-estate"
 
 if [[ ! -f "$ENV_SOURCE" ]]; then
@@ -56,7 +56,11 @@ if [[ ! -x "$REPO_ROOT/target/release/backend" ||
 fi
 
 rsync -a "$REPO_ROOT/target/release/backend" \
-  "$DEPLOY_TARGET:$APP_ROOT/backend.new"
+  "$DEPLOY_TARGET:$APP_ROOT/backend.bin.new"
+rsync -a "$REPO_ROOT/Cargo.toml" \
+  "$DEPLOY_TARGET:$APP_ROOT/Cargo.toml.new"
+rsync -a "$REPO_ROOT/deploy/california-real-estate.service" \
+  "$DEPLOY_TARGET:$APP_ROOT/california-real-estate.service.new"
 if [[ -f "$REPO_ROOT/target/release/hash.txt" ]]; then
   rsync -a "$REPO_ROOT/target/release/hash.txt" \
     "$DEPLOY_TARGET:$APP_ROOT/hash.txt.new"
@@ -65,8 +69,14 @@ rsync -a --delete "$REPO_ROOT/target/site/" \
   "$DEPLOY_TARGET:$APP_ROOT/site/"
 
 ssh "$DEPLOY_TARGET" "
-  install -o root -g root -m 0755 '$APP_ROOT/backend.new' '$APP_ROOT/backend'
-  rm -f '$APP_ROOT/backend.new'
+  chown california-real-estate:california-real-estate '$APP_ROOT/backend.bin.new'
+  chmod 0755 '$APP_ROOT/backend.bin.new'
+  mv -f '$APP_ROOT/backend.bin.new' '$APP_ROOT/backend.bin'
+  install -o root -g root -m 0644 '$APP_ROOT/Cargo.toml.new' '$APP_ROOT/Cargo.toml'
+  rm -f '$APP_ROOT/Cargo.toml.new'
+  install -o root -g root -m 0644 '$APP_ROOT/california-real-estate.service.new' '/etc/systemd/system/california-real-estate.service'
+  rm -f '$APP_ROOT/california-real-estate.service.new'
+  systemctl daemon-reload
   if test -f '$APP_ROOT/hash.txt.new'; then
     install -o root -g root -m 0644 '$APP_ROOT/hash.txt.new' '$APP_ROOT/hash.txt'
     rm -f '$APP_ROOT/hash.txt.new'
@@ -75,7 +85,8 @@ ssh "$DEPLOY_TARGET" "
   chmod -R a+rX '$APP_ROOT/site'
   systemctl restart california-real-estate
   systemctl is-active --quiet california-real-estate
+  curl --fail --silent --show-error http://127.0.0.1:3000/health/ready
 "
 
 echo "Deployment succeeded to $DEPLOY_TARGET."
-echo "Uploads and $APP_ROOT/.env were preserved."
+echo "The runtime Cargo.toml was installed; uploads and $APP_ROOT/.env were preserved."

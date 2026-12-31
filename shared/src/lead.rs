@@ -32,12 +32,37 @@ impl NewLead {
         self.name = self.name.trim().to_owned();
         self.email = self.email.trim().to_ascii_lowercase();
         self.phone = self.phone.trim().to_owned();
-        self.message = self.message.trim().to_owned();
+        self.message = self
+            .message
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .trim()
+            .to_owned();
         self.website = self.website.trim().to_owned();
         self.intent = self
             .intent
             .map(|intent| intent.trim().to_ascii_lowercase())
             .filter(|intent| !intent.is_empty());
+        self.consent_text = self.consent_text.trim().to_owned();
+
+        let contains_disallowed_control = self
+            .name
+            .chars()
+            .chain(self.email.chars())
+            .chain(self.phone.chars())
+            .chain(self.website.chars())
+            .chain(self.consent_text.chars())
+            .chain(self.intent.as_deref().unwrap_or_default().chars())
+            .any(char::is_control)
+            || self
+                .message
+                .chars()
+                .any(|character| character.is_control() && !matches!(character, '\n' | '\t'));
+        if contains_disallowed_control {
+            return Err(DomainError::Validation(
+                "Contact details must not contain control characters".to_owned(),
+            ));
+        }
 
         if self.listing_id.is_some_and(|id| id <= 0) {
             return Err(DomainError::Validation(
@@ -102,18 +127,6 @@ impl NewLead {
             ));
         }
 
-        if self
-            .name
-            .chars()
-            .chain(self.phone.chars())
-            .chain(self.message.chars())
-            .any(char::is_control)
-        {
-            return Err(DomainError::Validation(
-                "Contact details must not contain control characters".to_owned(),
-            ));
-        }
-
         if self.message.chars().count() < 10 {
             return Err(DomainError::Validation(
                 "Message must contain at least 10 characters".to_owned(),
@@ -169,6 +182,43 @@ mod tests {
         assert_eq!(lead.email, "jane@example.com");
         assert_eq!(lead.phone, "555-123-4567");
         assert_eq!(lead.message, "I want to view this property.");
+    }
+
+    #[test]
+    fn validation_normalizes_crlf_and_allows_message_line_breaks() {
+        let mut lead = valid_lead();
+        lead.name = "\r\n Jane Smith \r\n".to_owned();
+        lead.email = "\r\n JANE@example.com \r\n".to_owned();
+        lead.phone = "\r\n +44 20 7946 0958 \r\n".to_owned();
+        lead.message =
+            "\r\nI would like to discuss this property.\r\n\r\nProperty address: London\r\n"
+                .to_owned();
+        lead.intent = Some("\r\n BUY \r\n".to_owned());
+        lead.consent_text = "\r\nConsent text\r\n".to_owned();
+
+        let lead = lead.validated().unwrap();
+
+        assert_eq!(lead.name, "Jane Smith");
+        assert_eq!(lead.email, "jane@example.com");
+        assert_eq!(lead.phone, "+44 20 7946 0958");
+        assert_eq!(
+            lead.message,
+            "I would like to discuss this property.\n\nProperty address: London"
+        );
+        assert_eq!(lead.intent.as_deref(), Some("buy"));
+        assert_eq!(lead.consent_text, "Consent text");
+    }
+
+    #[test]
+    fn validation_rejects_non_whitespace_control_characters() {
+        let mut lead = valid_lead();
+        lead.phone = "555\u{0000}1234".to_owned();
+
+        assert!(matches!(
+            lead.validated(),
+            Err(DomainError::Validation(message))
+                if message == "Contact details must not contain control characters"
+        ));
     }
 
     #[test]

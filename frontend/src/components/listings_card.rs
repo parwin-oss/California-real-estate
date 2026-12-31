@@ -18,6 +18,8 @@ pub fn ListingCard(
     #[prop(optional)] price_value: Option<i64>,
     #[prop(optional)] bath_count: Option<f32>,
     #[prop(optional)] listing_status: Option<String>,
+    #[prop(optional)] latitude: Option<f64>,
+    #[prop(optional)] longitude: Option<f64>,
 ) -> impl IntoView {
     let title_for_img = title.clone();
     let category_label = if matches!(
@@ -47,6 +49,8 @@ pub fn ListingCard(
         data-map-baths=bath_count.unwrap_or_else(|| bathrooms.unwrap_or_default() as f32)
         data-map-category=map_category
         data-map-status=listing_status.unwrap_or_else(|| "active".to_owned())
+        data-map-latitude=latitude.unwrap_or_default()
+        data-map-longitude=longitude.unwrap_or_default()
     >
     <a class="listing-card-image" href=href.clone() aria-label=format!("View {title_for_img}")>
     {match image_url.filter(|url| !url.trim().is_empty()) {

@@ -43,13 +43,13 @@ pub async fn run_worker(pool: PgPool, config: SmtpConfig) {
                 config.password.clone(),
             ))
             .build(),
-        Err(_) => {
-            error!("SMTP transport could not be initialized; email delivery is disabled");
+        Err(error) => {
+            error!(%error, "SMTP transport could not be initialized; email delivery is disabled");
             return;
         }
     };
 
-    info!("Contact email delivery worker started");
+    info!(recipient = %config.recipient, "Contact email delivery worker started");
     loop {
         match claim_next(&pool).await {
             Ok(Some(job)) => match load_lead(&pool, job.lead_id).await {
@@ -61,26 +61,59 @@ pub async fn run_worker(pool: PgPool, config: SmtpConfig) {
                             info!(outbox_id = job.id, "Contact email delivered");
                         }
                     }
-                    Err(_) => {
+                    Err(error) => {
+                        let error_details = error.to_string();
                         warn!(
                             outbox_id = job.id,
                             attempts = job.attempts,
+                            recipient = %config.recipient,
+                            error = %error_details,
                             "Contact email delivery failed; it will be retried"
                         );
-                        if let Err(error) =
-                            schedule_retry(&pool, job.id, job.attempts, job.max_attempts).await
+                        if let Err(error) = schedule_retry(
+                            &pool,
+                            job.id,
+                            job.attempts,
+                            job.max_attempts,
+                            &error_details,
+                        )
+                        .await
                         {
                             error!(outbox_id = job.id, %error, "Could not schedule contact email retry");
                         }
                     }
                 },
-                Ok(None) | Err(_) => {
+                Ok(None) => {
                     warn!(
                         outbox_id = job.id,
+                        "Inquiry for contact email was not found; it will be retried"
+                    );
+                    if let Err(error) = schedule_retry(
+                        &pool,
+                        job.id,
+                        job.attempts,
+                        job.max_attempts,
+                        "Inquiry referenced by email queue was not found",
+                    )
+                    .await
+                    {
+                        error!(outbox_id = job.id, %error, "Could not schedule contact email retry");
+                    }
+                }
+                Err(error) => {
+                    warn!(
+                        outbox_id = job.id,
+                        error = %error,
                         "Could not load inquiry for contact email; it will be retried"
                     );
-                    if let Err(error) =
-                        schedule_retry(&pool, job.id, job.attempts, job.max_attempts).await
+                    if let Err(error) = schedule_retry(
+                        &pool,
+                        job.id,
+                        job.attempts,
+                        job.max_attempts,
+                        &error.to_string(),
+                    )
+                    .await
                     {
                         error!(outbox_id = job.id, %error, "Could not schedule contact email retry");
                     }
@@ -213,6 +246,7 @@ async fn schedule_retry(
     outbox_id: i64,
     attempts: i32,
     max_attempts: i32,
+    last_error: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         r#"
@@ -222,13 +256,14 @@ SET status = CASE WHEN $2 >= $3 THEN 'failed' ELSE 'pending' END,
         LEAST(3600, (30 * power(2, LEAST(attempts, 7)))::INTEGER) * INTERVAL '1 second'
     ) END,
     locked_at = NULL,
-    last_error = 'SMTP delivery failed'
+    last_error = $4
 WHERE id = $1
 "#,
     )
     .bind(outbox_id)
     .bind(attempts)
     .bind(max_attempts)
+    .bind(last_error)
     .execute(pool)
     .await?;
     Ok(())

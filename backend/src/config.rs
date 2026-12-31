@@ -93,8 +93,6 @@ impl std::fmt::Debug for Config {
 
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
-        let _ = dotenvy::dotenv();
-
         let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
 
         if database_url.trim().is_empty() {
@@ -240,8 +238,21 @@ fn smtp_config_from_env() -> Result<Option<SmtpConfig>, ConfigError> {
     let from = env::var("SMTP_FROM")
         .ok()
         .filter(|value| !value.trim().is_empty());
+    let recipient = [
+        "SMTP_TO",
+        "AGENT_NOTIFY_EMAIL",
+        "CONTACT_EMAIL",
+        "AGENT_CONTACT_EMAIL",
+    ]
+    .into_iter()
+    .find_map(|key| env::var(key).ok().filter(|value| !value.trim().is_empty()));
 
-    if host.is_none() && username.is_none() && password.is_none() && from.is_none() {
+    if host.is_none()
+        && username.is_none()
+        && password.is_none()
+        && from.is_none()
+        && recipient.is_none()
+    {
         return Ok(None);
     }
 
@@ -249,9 +260,10 @@ fn smtp_config_from_env() -> Result<Option<SmtpConfig>, ConfigError> {
     let username = username.ok_or(ConfigError::InvalidSmtpConfiguration)?;
     let password = password.ok_or(ConfigError::InvalidSmtpConfiguration)?;
     let from = from.ok_or(ConfigError::InvalidSmtpConfiguration)?;
-    let recipient = env::var("AGENT_NOTIFY_EMAIL")
-        .or_else(|_| env::var("AGENT_CONTACT_EMAIL"))
-        .unwrap_or_else(|_| frontend::brand::EMAIL.to_owned());
+    let recipient = recipient
+        .ok_or(ConfigError::InvalidSmtpConfiguration)?
+        .trim()
+        .to_owned();
     let port = env::var("SMTP_PORT")
         .unwrap_or_else(|_| "587".to_owned())
         .parse::<u16>()

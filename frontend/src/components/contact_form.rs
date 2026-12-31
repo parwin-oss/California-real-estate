@@ -57,6 +57,10 @@ pub fn ContactForm(
                         required=move || !evaluation
                     />
                 </label>
+                {evaluation.then(|| view! {
+                    <input type="hidden" name="phone" value=""/>
+                    <input type="hidden" name="intent" value=""/>
+                })}
                 {(!evaluation).then(|| view! {
                     <label class="lead-field">
                         <span>{if capture { "Phone" } else { "Phone (optional)" }}</span>
@@ -214,11 +218,11 @@ pub fn ContactForm(
                     Some(Ok(())) => view! {
                         <p class="form-success" role="status" aria-live="polite">
                             {if capture {
-                                "Thank you. Your consultation request has been sent."
+                                "Thank you. Your consultation request has been received."
                             } else if evaluation {
-                                "Thank you. Your evaluation request has been sent. We will follow up using the contact details provided."
+                                "Thank you. Your evaluation request has been received. We will follow up using the contact details provided."
                             } else if listing_id.is_some() {
-                                "Thank you. Your private tour request has been sent. Najaf will follow up to confirm."
+                                "Thank you. Your private tour request has been received. Najaf will follow up to confirm."
                             } else {
                                 "Thank you. Your inquiry has been saved."
                             }}
